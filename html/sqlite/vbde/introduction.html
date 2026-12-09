@@ -206,9 +206,14 @@
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#orgb319ef0">vbde 目的</a></li>
-<li><a href="#org100257f">vbde 运行原理</a></li>
-<li><a href="#orgc060004">vdbeInt.h简介</a></li>
+<li><a href="#org7a01358">vbde 目的</a></li>
+<li><a href="#orgff2c03f">vbde 运行原理</a></li>
+<li><a href="#orgf2ff260">vdbeInt.h简介</a>
+<ul>
+<li><a href="#org37838bb">一些方法和结构体的条件编译和预处理</a></li>
+<li><a href="#orgb80aaf5">几个重要结构体的分析</a></li>
+</ul>
+</li>
 </ul>
 </div>
 </div>
@@ -220,21 +225,223 @@ VDBE 全称为 <b>虚拟数据库引擎</b> <span class="underline">virtual data
 <li>它们实现了这两种语言跨平台性</li>
 </ul>
 
-<pre class="example" id="org5502aea">
+<pre class="example" id="org9b3d2fe">
 弄清楚VDBE是什么以及它的大致运行流程的源码的分析十分有必要
 
 在此部分会对VDBE作一大致介绍后再对源码进行分析
 </pre>
-<div id="outline-container-orgb319ef0" class="outline-2">
-<h2 id="orgb319ef0">vbde 目的</h2>
+<div id="outline-container-org7a01358" class="outline-2">
+<h2 id="org7a01358">vbde 目的</h2>
+<div class="outline-text-2" id="text-org7a01358">
+<p>
+主要目的是为了 <b>跨平台</b> 
+</p>
+
+<p>
+流程：
+</p>
+<ol class="org-ol">
+<li>将SQL语句编译为虚拟机指令</li>
+<li>虚拟机执行指令（调用B-tree相关的接口）</li>
+</ol>
+
+<p>
+sqLite会根据不同平台实现虚拟机，例如根据Android和iOS平台实现虚拟机的功能
+</p>
+<ul class="org-ul">
+<li>VDBE有自己完善的硬体架构，如处理器、堆栈、寄存器等，还具有相应的指令系统</li>
+<li>VDBE屏蔽了与具体操作系统平台相关的信息，使得程序只需生成在虚拟机上运行的目标代码（字节码），就可以在多种平台上不加修改地运行</li>
+</ul>
+
+<pre class="example" id="org9bfb96f">
+B树的主要工作是实现数据库文件的存储
+
+它将所有的页面以树形结构组织起来,高度优化了索引查找机制
+
+页面缓存服务于B树,主要负责传输以及提高工 作的效率,在磁盘上以B树形式传输页面
+</pre>
+</div>
+</div>
+<div id="outline-container-orgff2c03f" class="outline-2">
+<h2 id="orgff2c03f">vbde 运行原理</h2>
+<div class="outline-text-2" id="text-orgff2c03f">
+
+<div id="org8dda1af" class="figure">
+<p><img src="../pic/vdbe.jpg" alt="vdbe.jpg" width="70%" />
+</p>
 </div>
 
-<div id="outline-container-org100257f" class="outline-2">
-<h2 id="org100257f">vbde 运行原理</h2>
+<ul class="org-ul">
+<li><span class="underline">aOp数组</span> 保存有SQL 经过编译后生成的所有指令</li>
+<li>指令计数器 <span class="underline">PC</span> 每一个vdbe都有一个程序计数器，用来保存初始的计数器值</li>
+<li>经过编译器生成的vdbe指令最终都是由 <span class="underline">解释引擎</span> <b>解释执行</b> 的</li>
+</ul>
+
+
+
+<div id="orgafe0567" class="figure">
+<p><img src="../pic/opc.png" alt="opc.png" width="90%" />
+</p>
 </div>
 
-<div id="outline-container-orgc060004" class="outline-2">
-<h2 id="orgc060004">vdbeInt.h简介</h2>
+<p>
+上图是一个SQL语句在通过命令成成的字节码指令。在指令中可以看到
+</p>
+<ul class="org-ul">
+<li>Transaction指令表示开始一个事务</li>
+<li>Commit或Rollback结束一个事务</li>
+<li>VerifyCookie检验数据库模式的版本等等</li>
+<li>OpenWrite指令在P1（这儿为0）上即examp表上打开一个读写指针</li>
+</ul>
+
+<pre class="example" id="org97fe734">
+备注：B-tree和pager的使用 sqLite的数据都存放在数据库页当中
+
+数据库页当中存储着大量信息（包括记录，字段和索引等）
+
+B-tree负责将页组织为树状结构，方便搜索
+
+Pager根据B-tree的要求对磁盘进行读写操作。（另一种说法：每一个B-tree都对应一个表或者索引）
+
+总之，每一条SQL语句都会被编译为一系列操作码供VDBE执行
+</pre>
+</div>
+</div>
+<div id="outline-container-orgf2ff260" class="outline-2">
+<h2 id="orgf2ff260">vdbeInt.h简介</h2>
+<div class="outline-text-2" id="text-orgf2ff260">
+<p>
+它是vdbe.c的私有头文件，定义了VDBE的常用数据结构。 主要包含：一些结构体和方法的声明或者预定义
+</p>
+</div>
+<div id="outline-container-org37838bb" class="outline-3">
+<h3 id="org37838bb">一些方法和结构体的条件编译和预处理</h3>
+<div class="outline-text-3" id="text-org37838bb">
+<div class="org-src-container">
+<pre class="src src-c"><code><span style="color: #00ffff;">typedef</span> <span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">VdbeOp</span> <span style="color: #98fb98;">Op</span>;
+
+<span style="color: #ff4500;">/*</span><span style="color: #ff4500;">
+** Boolean values
+</span><span style="color: #ff4500;">*/</span>
+<span style="color: #00ffff;">typedef</span> <span style="color: #98fb98;">unsigned</span> <span style="color: #98fb98;">char</span> <span style="color: #98fb98;">Bool</span>;
+
+<span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Opaque type used by code in vdbesort.c
+** Opaque&#31867;&#22411;&#34987;vdbesort.c&#25991;&#20214;&#20013;&#30340;&#20195;&#30721;&#20351;&#29992;
+</span><span style="color: #ff4500;">*/</span>
+<span style="color: #00ffff;">typedef</span> <span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">VdbeSorter</span> <span style="color: #98fb98;">VdbeSorter</span>;
+
+<span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Opaque type used by the explainer &#36825;&#20010;&#31867;&#22411;&#34987;&#35299;&#37322;&#22120;&#20351;&#29992;</span><span style="color: #ff4500;">*/</span>
+<span style="color: #00ffff;">typedef</span> <span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">Explain</span> <span style="color: #98fb98;">Explain</span>;
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_Null</span>      0x0001   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is NULL</span><span style="color: #ff4500;"> */</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_Str</span>       0x0002   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is a string</span><span style="color: #ff4500;"> */</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_Int</span>       0x0004   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is an integer</span><span style="color: #ff4500;"> */</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_Real</span>      0x0008   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is a real number &#20540;&#20026;&#19968;&#20010;&#23454;&#25968;</span><span style="color: #ff4500;">*/</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_Blob</span>      0x0010   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is a BLOB &#21482;&#20026;&#19968;&#20010;&#22359;&#20799;</span><span style="color: #ff4500;">*/</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_RowSet</span>    0x0020   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is a RowSet object &#20540;&#20026;&#19968;&#20010;&#34892;&#35774;&#32622;&#23545;&#35937;</span><span style="color: #ff4500;">*/</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_Frame</span>     0x0040   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is a VdbeFrame object &#20540;&#20026;&#19968;&#20010;Vdbe&#26694;&#26550;&#23545;&#35937;</span><span style="color: #ff4500;">*/</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_Invalid</span>   0x0080   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Value is undefined</span><span style="color: #ff4500;"> */</span>
+<span style="color: #7fffd4;">#define</span> <span style="color: #eedd82;">MEM_TypeMask</span>  0x00ff   <span style="color: #ff4500;">/* </span><span style="color: #ff4500;">Mask of type bits &#38544;&#34255;&#31867;&#22411;&#30340;&#20108;&#36827;&#21046;&#25968;</span><span style="color: #ff4500;">*/</span>
+</code></pre>
+</div>
+</div>
+</div>
+<div id="outline-container-orgb80aaf5" class="outline-3">
+<h3 id="orgb80aaf5">几个重要结构体的分析</h3>
+<div class="outline-text-3" id="text-orgb80aaf5">
+<div class="org-src-container">
+<pre class="src src-c"><code><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">VdbeCursor</span>; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">vdbe&#28216;&#26631;
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">VdbeFrame</span>; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">vdbe&#26694;&#26550;
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">Mem</span>; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#20165;&#23545;vdbe&#21487;&#35265;&#30340;&#25968;&#25454;&#32467;&#26500; 
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">VdbeFunc</span>; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#36741;&#21161;&#25968;&#25454;
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">sqlite3_context</span>; <span style="color: #ff4500;">//</span><span style="color: #ff4500;">&#19978;&#19979;&#25991;&#21644;&#36820;&#22238;&#20540;&#31561;&#20449;&#24687;
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">Explain</span>; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">vdbe&#30340;&#20449;&#24687;
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">Vdbe</span>; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">vdbe&#25972;&#20307;&#32467;&#26500;
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">VdbeCursor</span>
+{
+  <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#8230;
+</span>  <span style="color: #98fb98;">int</span> <span style="color: #eedd82;">iDb</span>  <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#26816;&#32034;&#25968;&#25454;&#24211;
+</span>  Bool isTable; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#26597;&#30475;&#34920;&#26159;&#21542;&#23384;&#22312;
+</span>  Bool rowidIsValid <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#26576;&#19968;&#34892;&#30340;&#25968;&#25454;&#26159;&#21542;&#26377;&#25928;
+</span>  i64 lastRowid
+  <span style="color: #98fb98;">int</span> <span style="color: #eedd82;">seekResult</span> <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#26597;&#35810;&#32467;&#26500;
+</span>  <span style="color: #ff4500;">//</span><span style="color: #ff4500;">&#8230;
+</span>};
+
+<span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#26641;&#24418;&#32467;&#26500;&#65292;&#25968;&#25454;&#24211;&#39029;&#20026;&#23376;&#33410;&#28857;
+</span><span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#28216;&#26631;&#26159;&#19968;&#20010;&#25968;&#25454;&#24211;&#25991;&#20214;&#20013;&#21333;&#19968;BTree&#30340;&#25351;&#31034;&#22120;
+</span><span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#28216;&#26631;&#33021;&#22815;&#25214;&#21040;&#25317;&#26377;&#29305;&#23450;&#20540;&#30340;&#19968;&#20010;BTree&#30340;&#20837;&#21475;&#65292;&#25110;&#32773;&#36941;&#21382;BTree&#30340;&#25152;&#26377;&#20837;&#21475;
+</span><span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#33021;&#22815;&#20174;&#26032;&#30340;BTree&#20837;&#21475;&#25110;&#32773;&#20174;&#36825;&#20010;&#25351;&#38024;&#36890;&#24120;&#25351;&#21521;&#30340;&#30340;&#20837;&#21475;&#26816;&#32034;&#20540;&#25110;&#32773;&#25968;&#25454;
+</span><span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#27599;&#19968;&#20010;&#34394;&#25311;&#26426;&#24050;&#32463;&#24320;&#21551;&#30340;&#25351;&#38024;&#37117;&#20195;&#34920;&#30528;&#19968;&#20010;&#19968;&#19979;&#32467;&#26500;&#30340;&#24120;&#37327;&#12290;
+</span><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">VdbeFrame</span>
+{
+  <span style="color: #98fb98;">Vdbe</span> *<span style="color: #eedd82;">v</span>;
+  <span style="color: #98fb98;">Op</span> *<span style="color: #eedd82;">aOp</span>;
+  <span style="color: #98fb98;">Mem</span> *<span style="color: #eedd82;">aMem</span> <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#29238;&#26694;&#26550;&#20449;&#24687;
+</span>  <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#8230;
+</span>  Vdbe *v;
+  <span style="color: #98fb98;">VdbeFrame</span> *<span style="color: #eedd82;">pParent</span>;
+  <span style="color: #98fb98;">Op</span> *<span style="color: #eedd82;">aOp</span>;
+  <span style="color: #98fb98;">Mem</span> *<span style="color: #eedd82;">aMem</span>; <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#23376;&#26694;&#26550;&#20449;&#24687;
+</span>};
+</code></pre>
+</div>
+
+<p>
+一个虚拟机框架对象的内存由父框架的一个存储单元中被分配和管理
+</p>
+<ul class="org-ul">
+<li>当内存单元被删除或者重写，虚拟机框架对象不会被立即释放。相反的，它将被链接到Vdbe.pDelFrame清单中</li>
+<li><p>
+当虚拟机在中重启后，Vdbe.pDelFrame的目录清单被删除
+</p>
+<pre class="example" id="org8bb1f97">
+这么做而不是立刻删除虚拟机框架对象是为了避免当属于子框架的存储单元被释放时循环调用sqlite3VdbeMemRelease()方法
+</pre></li>
+</ul>
+
+<div class="org-src-container">
+<pre class="src src-c"><code><span style="color: #00ffff;">struct</span> <span style="color: #98fb98;">Vdbe</span> {
+  <span style="color: #98fb98;">sqlite3</span> *<span style="color: #eedd82;">db</span>;
+  <span style="color: #98fb98;">Op</span> *<span style="color: #eedd82;">aOp</span>&#65307;
+  Mem *aMem;  <span style="color: #ff4500;">//</span><span style="color: #ff4500;">&#20869;&#23384;&#22320;&#22336;
+</span>  <span style="color: #98fb98;">Mem</span> **<span style="color: #eedd82;">apArg</span> <span style="color: #ff4500;">// </span><span style="color: #ff4500;">&#21442;&#25968;
+</span>  Mem *aColName;
+  <span style="color: #98fb98;">Mem</span> *<span style="color: #eedd82;">pResultSet</span>;
+  <span style="color: #ff4500;">//</span><span style="color: #ff4500;">&#8230;
+</span>}
+</code></pre>
+</div>
+
+<p>
+这个结构体定义了一个虚拟机的实体。这个结构体包含了虚拟机完整的状态
+</p>
+<ul class="org-ul">
+<li>sqlite3_stmt这个结构的指针由sqlite3_prepare()方法返回，它是这个结构实体的一个真实指针</li>
+<li>Vdbe.inVtab方法的变量在vdbe程序产生的任何虚拟表方法调用期间被置为零。 这个变量主要用于两个目的：
+<ol class="org-ol">
+<li>允许xDestroy方法实现删除表的声明</li>
+<li>为了防止分配内存失败产生的副作用</li>
+</ol></li>
+<li>sqlite3_stmt这个结构的指针由sqlite3_prepare()方法返回，它是这个虚拟机实体的一个真实指针</li>
+</ul>
+
+<table border="1" cellspacing="0" cellpadding="6" rules="all" frame="boader">
+
+
+<colgroup>
+<col  class="org-left" />
+
+<col  class="org-left" />
+</colgroup>
+<tbody>
+<tr>
+<td class="org-left"><a href="vbdeExec.html">Next: vdbe执行方法</a></td>
+<td class="org-left"><a href="vbde.html">Home: 进程模型</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </div>
 </div>
 <div id="postamble" class="status">
